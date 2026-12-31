@@ -1,0 +1,41 @@
+Lean 4.24.0  mathlib f897ebcf72cd16f89ab4577d0c826cd14afaafc7  9 locked Git packages
+242 local modules including Fast  660 local import edges  138 explicit Mathlib imports
+Project token scan passed. Option settings {'linter.unusedSectionVars': 1, 'maxHeartbeats': 23, 'maxRecDepth': 7, 'synthInstance.maxHeartbeats': 7}
+All package HEADs match the lock. Tracked files have no Git differences.
+Resolved module roots {'Aesop': 130, 'Batteries': 168, 'Fast': 242, 'ImportGraph': 2, 'Init': 438, 'Lake': 1, 'Lean': 932, 'LeanSearchClient': 4, 'Mathlib': 6997, 'Plausible': 9, 'ProofWidgets': 12, 'Qq': 13, 'Std': 361}
+8355 distinct safe local names  22 repeated records  70 generated ._unsafe_rec helpers
+2 identical names in the external kernel base  8353 new safe names for replay
+Identical type, level parameters and value in the base  ContinuousLinearMap.toNormedAddCommGroup.congr_simp
+Identical type, level parameters and value in the base  PiLp.normedAddCommGroup.congr_simp
+No local axioms, opaque declarations, or safe references to runtime helpers.
+Fast.Optimal.optimal reaches 4486 other local names through body references
+  Fast.Optimal.optimal -> Fast.Optimal.for_fraction -> Fast.Optimal.sparse -> Fast.Optimal.joint -> Fast.Optimal.event -> Fast.SingleMask.accepted
+  Fast.Optimal.optimal -> Fast.Optimal.for_fraction -> Fast.Optimal.sparse -> Fast.Optimal.joint -> Fast.SingleMask.large -> Fast.Constants.Setup.bad_bound -> Fast.Constants.Setup.geometry_failure -> Fast.Isometry.geometry_failure -> Fast.Isometry.rip_failure
+  Fast.Optimal.optimal -> Fast.Optimal.for_fraction -> Fast.Optimal.sparse -> Fast.Optimal.joint -> Fast.SingleMask.large -> Fast.Quantized.adaptive_tail -> Fast.Quantized.rounded_failure
+  Fast.Optimal.optimal -> Fast.Optimal.for_fraction -> Fast.Optimal.sparse -> Fast.Optimal.joint -> Fast.Optimal.event -> Fast.Optimal.calculations -> Fast.Trajectory.factored_calculations -> Fast.Trajectory.calculations -> Fast.Trajectory.calculations_of_choice -> Fast.Trajectory.calculations_of_positive -> Fast.Trajectory.calculation -> Fast.Numerics.Computation.calculation
+  Fast.Optimal.optimal -> Fast.Optimal.for_fraction -> Fast.Optimal.sparse -> Fast.Optimal.joint -> Fast.SingleMask.large -> Fast.Sums.inputs -> Fast.Sums.fixed -> Fast.Sums.tree_test -> Fast.Atoms.tree -> Fast.Raw.tree_term -> Fast.Raw.tree -> Fast.Oriented.trace -> Fast.Oriented.one -> Fast.NestedTrace.trace -> Fast.GroupedMoment.grouped -> Fast.GroupedMoment.sum_bound -> Fast.GroupedMoment.real_mass -> Fast.Patterns.matching_mass
+  Fast.Optimal.optimal -> Fast.Optimal.for_fraction -> Fast.Optimal.sparse -> Fast.Optimal.joint -> Fast.SingleMask.large -> Fast.Sums.inputs -> Fast.Sums.fixed -> Fast.Sums.frame_test -> Fast.Sums.all_trees -> Fast.Atoms.coeff_step -> Fast.Atoms.Covers.hull -> Fast.Duhamel.coeff_mem
+Fast.Rect.physical_optimal reaches 5200 other local names through body references
+  Fast.Rect.physical_optimal -> Fast.Rect.physical_at_rate -> Fast.Rect.at_rate -> Fast.Rect.witness -> Fast.Rect.pinned_failure -> Fast.Rect.pinned -> Fast.Sharp.frame_test -> Fast.Sharp.forest -> Fast.Sharp.frame_term -> Fast.Sharp.frame_raw -> Fast.Sharp.frame_blocks -> Fast.Oriented.trace -> Fast.Oriented.one -> Fast.NestedTrace.trace -> Fast.GroupedMoment.grouped -> Fast.GroupedMoment.sum_bound -> Fast.GroupedMoment.real_mass -> Fast.Patterns.matching_mass
+  Fast.Rect.physical_optimal -> Fast.Rect.physical_at_rate -> Fast.Rect.at_rate -> Fast.Rect.witness -> Fast.Rect.pinned_failure -> Fast.Rect.pinned -> Fast.Sharp.frame_test -> Fast.Sharp.forest -> Fast.Sharp.frame_term -> Fast.Sharp.frame_raw -> Fast.Sharp.frame_blocks -> Fast.Oriented.trace -> Fast.Oriented.one -> Fast.NestedTrace.trace
+  Fast.Rect.physical_optimal -> Fast.Rect.physical_at_rate -> Fast.Rect.at_rate -> Fast.Rect.witness -> Fast.Rect.pinned_failure
+  Fast.Rect.physical_optimal -> Fast.Rect.physical_at_rate -> Fast.Rect.compute_eq -> Fast.RectTrajectory.output_eq_readout -> Fast.RectTrajectory.restrict_stored -> Fast.RectTrajectory.restrict_advance -> Fast.RectCore.step_eq
+  Fast.Rect.physical_optimal -> Fast.Rect.physical_at_rate -> Fast.Rect.compute_eq -> Fast.RectRuntime.run_spec
+  Fast.Rect.physical_optimal -> Fast.Rect.physical_at_rate -> Fast.Rect.at_rate -> Fast.Rect.witness -> Fast.RectLaw.transfer -> Fast.RectLaw.restrict_failure -> Fast.RectLaw.project
+Fast.Rect.Recovers.scores reaches 47 other local names through body references
+  Fast.Rect.Recovers.scores -> Fast.Rect.Control.scores
+Fast.RectMinimax.full_class reaches 5321 other local names through body references
+  Fast.RectMinimax.full_class -> Fast.RectMinimax.class_order -> Fast.LowerBound.lower_bound
+  Fast.RectMinimax.full_class -> Fast.RectMinimax.class_order -> Fast.RectMinimax.decoder_success
+Fast.Rect.square reaches 5201 other local names through body references
+  Fast.Rect.square -> Fast.Rect.physical_optimal -> Fast.Rect.physical_at_rate -> Fast.RectRuntime.execute_spec
+  Fast.Rect.square -> Fast.Rect.physical_optimal -> Fast.Rect.physical_at_rate -> Fast.Rect.at_rate -> Fast.Rect.witness -> Fast.RectLaw.transfer -> Fast.RectLaw.both_laws
+  Fast.Rect.square -> Fast.Rect.physical_optimal -> Fast.Rect.physical_at_rate -> Fast.Rect.at_rate -> Fast.RectTrajectory.coupled_observed
+  Fast.Rect.square -> Fast.Rect.physical_optimal -> Fast.Rect.physical_at_rate -> Fast.Rect.at_rate -> Fast.Rect.witness -> Fast.Rect.pinned_failure -> Fast.Rect.pinned -> Fast.Sharp.frame_test
+  Fast.Rect.square -> Fast.Rect.physical_optimal -> Fast.Rect.physical_at_rate -> Fast.Rect.at_rate -> Fast.Rect.witness -> Fast.Recovery.conditional_recovery -> Fast.Recovery.Run.Event.exact_limit
+Fast.RectMinimax.minimax_order reaches 5480 other local names through body references
+  Fast.RectMinimax.minimax_order -> Fast.Rect.at_rate
+  Fast.RectMinimax.minimax_order -> Fast.RectMinimax.upper -> Fast.RectMinimax.decoder_success
+  Fast.RectMinimax.minimax_order -> Fast.LowerBound.minimax_bound -> Fast.LowerBound.lower_bound -> Fast.LowerBound.Law.survival -> Fast.LowerBound.Law.variance
+  Fast.RectMinimax.minimax_order -> Fast.LowerBound.minimax_bound -> Fast.LowerBound.lower_bound -> MatrixCompletion.Minimax.rectangular_family -> MatrixCompletion.Minimax.signed_rectangular_family
+Dependency audit passed. See audit/Replay.lean for kernel replay and axiom checks.

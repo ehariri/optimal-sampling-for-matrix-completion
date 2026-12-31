@@ -1,0 +1,566 @@
+structure MatrixCompletion.CompactSVD {n₁ n₂ : ℕ} (M : MatrixCompletion.Mat n₁ n₂) (r : ℕ) : Type
+number of parameters: 4
+fields:
+  MatrixCompletion.CompactSVD.U : MatrixCompletion.Mat n₁ r
+  MatrixCompletion.CompactSVD.V : MatrixCompletion.Mat n₂ r
+  MatrixCompletion.CompactSVD.σ : Fin r → ℝ
+  MatrixCompletion.CompactSVD.orthU : Matrix.transpose self.U * self.U = 1
+  MatrixCompletion.CompactSVD.orthV : Matrix.transpose self.V * self.V = 1
+  MatrixCompletion.CompactSVD.positive : ∀ (k : Fin r), 0 < self.σ k
+  MatrixCompletion.CompactSVD.reconstruct : M = self.U * Matrix.diagonal self.σ * Matrix.transpose self.V
+constructor:
+  MatrixCompletion.CompactSVD.mk {n₁ n₂ : ℕ} {M : MatrixCompletion.Mat n₁ n₂} {r : ℕ} (U : MatrixCompletion.Mat n₁ r)
+    (V : MatrixCompletion.Mat n₂ r) (σ : Fin r → ℝ) (orthU : Matrix.transpose U * U = 1)
+    (orthV : Matrix.transpose V * V = 1) (positive : ∀ (k : Fin r), 0 < σ k)
+    (reconstruct : M = U * Matrix.diagonal σ * Matrix.transpose V) : MatrixCompletion.CompactSVD M r
+def MatrixCompletion.Incoherent : {n₁ n₂ r : ℕ} →
+  {M : MatrixCompletion.Mat n₁ n₂} → MatrixCompletion.CompactSVD M r → ℝ → Prop :=
+fun {n₁ n₂ r} {M} S μ =>
+  (∀ (i : Fin n₁), ∑ k, S.U i k ^ 2 ≤ μ * ↑r / ↑n₁) ∧ ∀ (j : Fin n₂), ∑ k, S.V j k ^ 2 ≤ μ * ↑r / ↑n₂
+def Fast.MaskAverage.fixed.{u_2} : {I : Type u_2} → [Fintype I] → ℕ → (Finset I → ℝ) → ℝ :=
+fun {I} [Fintype I] m f => (∑ Ω ∈ Finset.powersetCard m Finset.univ, f Ω) / ↑((Fintype.card I).choose m)
+def Fast.MaskAverage.bernoulli.{u_2} : {I : Type u_2} → [Fintype I] → ℝ → (Finset I → ℝ) → ℝ :=
+fun {I} [Fintype I] p f => ∑ Ω, Fast.MaskAverage.weight p Ω * f Ω
+def Fast.Optimal.estimate : {n : ℕ} →
+  [NeZero n] →
+    (r : ℕ) →
+      ℝ → Finset (Fast.Recovery.Entry n) → Fast.Recovery.Mat n → Fast.Gaussian.Seed n r → ℕ → Fast.Recovery.Mat n :=
+fun {n} [NeZero n] r p Ω B y =>
+  if p = 1 then fun x => (Fast.Recovery.observe Ω) B
+  else
+    if h : Fast.Optimal.Ready n r then (Fast.Optimal.algorithm p h).output Ω B (Fast.Quantized.stream y) else fun x => 0
+def Fast.SingleMask.Large : {n r : ℕ} → ℝ → (Finset (Fast.Recovery.Entry n) → Set (Fast.Gaussian.Seed n r)) → Prop :=
+fun {n r} p E =>
+  (∀ (Ω : Finset (Fast.Recovery.Entry n)), MeasurableSet (E Ω)) ∧
+    (1 - 1 / ↑n ^ 10 ≤ Fast.MaskAverage.bernoulli p fun Ω => (Fast.Gaussian.sequenceLaw n r).real (E Ω)) ∧
+      ∀ m ≤ n ^ 2,
+        p * ↑n ^ 2 = ↑m → 1 - 1 / ↑n ^ 10 ≤ Fast.MaskAverage.fixed m fun Ω => (Fast.Gaussian.sequenceLaw n r).real (E Ω)
+def Fast.Gaussian.Recovers : {n : ℕ} → Fast.Recovery.Mat n → ℝ → ℕ → (ℕ → Fast.Recovery.Mat n) → Prop :=
+fun {n} M μ r X =>
+  (∀ (k : ℕ),
+      0 < k →
+        Fast.Recovery.rank (X k) ≤ r ∧
+          Fast.Recovery.Leverage (Fast.Recovery.rows n) (√(μ * ↑r / ↑n)) (X k) ∧
+            Fast.Recovery.Leverage (Fast.Recovery.cols n) (√(μ * ↑r / ↑n)) (X k) ∧
+              Fast.Recovery.op (X k - M) ≤ 15 * (1 / 2) ^ k * ‖M‖ ∧ ‖X k - M‖ ≤ 15 * √(2 * ↑r) * (1 / 2) ^ k * ‖M‖) ∧
+    Filter.Tendsto X Filter.atTop (nhds M) ∧ ∀ (ε : ℝ), 0 < ε → ε < 1 → ‖X (Fast.Recovery.iterations r ε) - M‖ ≤ ε * ‖M‖
+def Fast.Optimal.Success : {n : ℕ} → [NeZero n] → MatrixCompletion.Mat n n → ℕ → ℝ → ℝ → Prop :=
+fun {n} [NeZero n] M r μ p =>
+  ∃ E,
+    Fast.SingleMask.Large p E ∧
+      ∀ (Ω : Finset (Fast.Recovery.Entry n)),
+        ∀ y ∈ E Ω,
+          ↑Ω.card ≤ 2 * p * ↑n ^ 2 ∧
+            Fast.Gaussian.Recovers (Fast.Isometry.vector M) μ r
+              (Fast.Optimal.estimate r p Ω ((Fast.Recovery.observe Ω) (Fast.Isometry.vector M)) y)
+def Fast.Recovery.iterations : ℕ → ℝ → ℕ :=
+fun r ε => ⌈Real.log (24 * √↑r / ε) / Real.log 2⌉₊
+Fast.Optimal.observations {n r : ℕ} [NeZero n] (p : ℝ) {Ω : Finset (Fast.Recovery.Entry n)} {B B' : Fast.Recovery.Mat n}
+  (hb : ∀ e ∈ Ω, B e = B' e) (y : Fast.Gaussian.Seed n r) :
+  Fast.Optimal.estimate r p Ω B y = Fast.Optimal.estimate r p Ω B' y
+Fast.Optimal.joint {n r : ℕ} [NeZero n] {M : MatrixCompletion.Mat n n} {S : MatrixCompletion.CompactSVD M r}
+  {C μ p η δ θ : ℝ} (U : Fast.Sums.Universal C) (h : Fast.Constants.Setup n r μ p C η δ θ)
+  (inc : MatrixCompletion.Incoherent S μ) :
+  have A := Fast.Optimal.algorithm p ⋯;
+  have E := Fast.SingleMask.good A S μ p η δ;
+  Fast.SingleMask.Large p E ∧
+    ∀ (Ω : Finset (Fast.Recovery.Entry n)),
+      ∀ y ∈ E Ω, ↑Ω.card ≤ 2 * p * ↑n ^ 2 ∧ (Fast.SingleMask.run A S μ p η δ Ω (Fast.Quantized.stream y)).Event
+Fast.Optimal.uniform :
+  ∃ D,
+    1 ≤ D ∧
+      ∀ (n r : ℕ) [inst : NeZero n] (M : MatrixCompletion.Mat n n) (S : MatrixCompletion.CompactSVD M r) (μ : ℝ)
+        (m : ℕ),
+        2 ≤ n →
+          1 ≤ r →
+            1 ≤ μ →
+              MatrixCompletion.Incoherent S μ →
+                m ≤ n ^ 2 →
+                  min (n ^ 2) ⌈D * μ * ↑n * ↑r * Real.log ↑n⌉₊ ≤ m →
+                    ∃ E,
+                      (∀ (Ω : Finset (Fast.Recovery.Entry n)), MeasurableSet (E Ω)) ∧
+                        (1 - 1 / ↑n ^ 10 ≤
+                            Fast.MaskAverage.fixed m fun Ω => (Fast.Gaussian.sequenceLaw n r).real (E Ω)) ∧
+                          ∀ (Ω : Finset (Fast.Recovery.Entry n)),
+                            Ω.card = m →
+                              ∀ y ∈ E Ω,
+                                have X :=
+                                  Fast.Optimal.estimate r (Fast.Constants.fraction n m) Ω
+                                    ((Fast.Recovery.observe Ω) (Fast.Isometry.vector M)) y;
+                                Fast.Gaussian.Recovers (Fast.Isometry.vector M) μ r X ∧
+                                  Fast.Optimal.storage n m r ≤ 512 * (m + n * r) ∧
+                                    ∀ (ε : ℝ),
+                                      0 < ε →
+                                        ε < 1 →
+                                          ‖X (Fast.Recovery.iterations r ε) - Fast.Isometry.vector M‖ ≤
+                                              ε * ‖Fast.Isometry.vector M‖ ∧
+                                            ↑(Fast.Runtime.scheduled n m r ε) ≤
+                                              24002400 * (↑m * ↑r + ↑n * ↑r ^ 2) * Real.log (2 * ↑n) *
+                                                Real.log (2 * ↑r / ε)
+Fast.Optimal.optimal :
+  ∃ D,
+    1 ≤ D ∧
+      ∀ (n r : ℕ) [inst : NeZero n] (M : MatrixCompletion.Mat n n) (S : MatrixCompletion.CompactSVD M r) (μ : ℝ),
+        2 ≤ n →
+          1 ≤ r →
+            1 ≤ μ →
+              MatrixCompletion.Incoherent S μ →
+                (∀ m ≤ n ^ 2,
+                    min (n ^ 2) ⌈D * μ * ↑n * ↑r * Real.log ↑n⌉₊ ≤ m →
+                      Fast.Optimal.Success M r μ (Fast.Constants.fraction n m)) ∧
+                  ∀ p ≤ 1, min 1 (D * μ * ↑r * Real.log ↑n / ↑n) ≤ p → Fast.Optimal.Success M r μ p
+Fast.Runtime.trajectoryWork_bound {n r : ℕ} [NeZero n] (h : Fast.Numerics.Setup n r (Fast.Runtime.rounds n)) (p : ℝ)
+  (Ω : Finset (Fast.Recovery.Entry n)) (B : Fast.Recovery.Mat n) (y : Fast.Gaussian.Seed n r) {ε : ℝ} (he : 0 < ε)
+  (he' : ε < 1) :
+  ↑(Fast.Runtime.trajectoryWork h p Ω B y ε) ≤
+    24002400 * (↑Ω.card * ↑r + ↑n * ↑r ^ 2) * Real.log (2 * ↑n) * Real.log (2 * ↑r / ε)
+Fast.Optimal.sparse_run :
+  ∃ D,
+    1 ≤ D ∧
+      ∀ (n r : ℕ) [inst : NeZero n] (M : MatrixCompletion.Mat n n) (S : MatrixCompletion.CompactSVD M r) (μ p : ℝ),
+        2 ≤ n →
+          1 ≤ r →
+            1 ≤ μ →
+              MatrixCompletion.Incoherent S μ →
+                p < 1 →
+                  D * μ * ↑r * Real.log ↑n / ↑n ≤ p →
+                    ∃ (h : Fast.Optimal.Ready n r),
+                      ∃ E,
+                        Fast.SingleMask.Large p E ∧
+                          ∀ (Ω : Finset (Fast.Recovery.Entry n)),
+                            ∀ y ∈ E Ω,
+                              ↑Ω.card ≤ 2 * p * ↑n ^ 2 ∧
+                                Fast.Runtime.words n Ω.card r ≤ 512 * (Ω.card + n * r) ∧
+                                  ∀ (B : Fast.Recovery.Mat n),
+                                    (∀ e ∈ Ω, B e = Fast.Isometry.vector M e) →
+                                      have X :=
+                                        (Fast.Trajectory.factoredProgram p h).output Ω B (Fast.Quantized.stream y);
+                                      X =
+                                          Fast.Optimal.estimate r p Ω
+                                            ((Fast.Recovery.observe Ω) (Fast.Isometry.vector M)) y ∧
+                                        Fast.Gaussian.Recovers (Fast.Isometry.vector M) μ r X ∧
+                                          ∀ (ε : ℝ),
+                                            0 < ε →
+                                              ε < 1 →
+                                                ‖X (Fast.Recovery.iterations r ε) - Fast.Isometry.vector M‖ ≤
+                                                    ε * ‖Fast.Isometry.vector M‖ ∧
+                                                  ↑(Fast.Runtime.trajectoryWork h p Ω B y ε) ≤
+                                                    24002400 * (↑Ω.card * ↑r + ↑n * ↑r ^ 2) * Real.log (2 * ↑n) *
+                                                      Real.log (2 * ↑r / ε)
+def Fast.Rect.Control : {a r : ℕ} → ℕ → ℝ → MatrixCompletion.Mat a r → Submodule ℝ (Fast.Recovery.Row a) → Prop :=
+fun {a r} n μ A P =>
+  ∀ z ∈ P, ‖z‖ = 1 → ∀ (i : Fin a), |z i| ^ 2 ≤ 4 * max (1 / ↑n) (∑ j, A i j ^ 2) ∧ |z i| ^ 2 ≤ 4 * μ * ↑r / ↑a
+def Fast.Rect.Recovers : {a b r : ℕ} →
+  {M : MatrixCompletion.Mat a b} → MatrixCompletion.CompactSVD M r → ℝ → (ℕ → Fast.Rect.ArrayM a b) → Prop :=
+fun {a b r} {M} S μ X =>
+  (∀ (k : ℕ),
+      0 < k →
+        Fast.Rect.dimension (X k) ≤ r ∧
+          Fast.Rect.Control (max a b) μ S.U (Fast.Rect.space (Fast.Rect.trans (X k))) ∧
+            Fast.Rect.Control (max a b) μ S.V (Fast.Rect.space (X k)) ∧
+              ‖Fast.Rect.rectAction (X k - Fast.Rect.vec M)‖ ≤ 15 * (1 / 2) ^ k * ‖Fast.Rect.vec M‖ ∧
+                ‖X k - Fast.Rect.vec M‖ ≤ 15 * √(2 * ↑r) * (1 / 2) ^ k * ‖Fast.Rect.vec M‖) ∧
+    Filter.Tendsto X Filter.atTop (nhds (Fast.Rect.vec M)) ∧
+      ∀ (ε : ℝ), 0 < ε → ε < 1 → ‖X (Fast.Recovery.iterations r ε) - Fast.Rect.vec M‖ ≤ ε * ‖Fast.Rect.vec M‖
+def Fast.Rect.Large : (a b r : ℕ) → ℝ → (Finset (Fast.Rect.Phys a b) → Set (Fast.Gaussian.Seed b r)) → Prop :=
+fun a b r p E =>
+  (∀ (Ω : Finset (Fast.Rect.Phys a b)), MeasurableSet (E Ω)) ∧
+    (1 - 1 / ↑(max a b) ^ 10 ≤ Fast.MaskAverage.bernoulli p fun Ω => (Fast.Gaussian.sequenceLaw b r).real (E Ω)) ∧
+      ∀ m ≤ a * b,
+        p * ↑(a * b) = ↑m →
+          1 - 1 / ↑(max a b) ^ 10 ≤ Fast.MaskAverage.fixed m fun Ω => (Fast.Gaussian.sequenceLaw b r).real (E Ω)
+def Fast.Rect.estimate : {a b : ℕ} →
+  [NeZero (max a b)] →
+    (r : ℕ) →
+      ℝ → Finset (Fast.Rect.Phys a b) → Fast.Rect.ArrayM a b → Fast.Gaussian.Seed b r → ℕ → Fast.Rect.ArrayM a b :=
+fun {a b} [NeZero (max a b)] r p Ω B y =>
+  if p = 1 then fun x => Fast.Rect.observed Ω B
+  else
+    if h : Fast.Optimal.Ready (max a b) r then
+      Fast.RectTrajectory.output (Fast.Rect.left a b) (Fast.Rect.right a b) p h Ω B
+        (Fast.RectTrajectory.rounded (max a b) y)
+    else fun x => 0
+def Fast.Rect.Costs : ℕ → ℕ → ℕ → ℕ → ℝ → Prop :=
+fun a b m r p =>
+  Fast.Rect.storage a b m r p ≤ 512 * (m + max a b * r) ∧
+    ∀ (ε : ℝ),
+      0 < ε →
+        ε < 1 →
+          ↑(Fast.Rect.charge a b m r p ε) ≤
+            24002400 * (↑m * ↑r + ↑(max a b) * ↑r ^ 2) * Real.log (2 * ↑(max a b)) * Real.log (2 * ↑r / ε)
+def Fast.Rect.Success : {a b r : ℕ} →
+  {M : MatrixCompletion.Mat a b} → [NeZero (max a b)] → MatrixCompletion.CompactSVD M r → ℝ → ℝ → Prop :=
+fun {a b r} {M} [NeZero (max a b)] S μ p =>
+  ∃ E,
+    Fast.Rect.Large a b r p E ∧
+      ∀ (Ω : Finset (Fast.Rect.Phys a b)),
+        ∀ y ∈ E Ω,
+          ↑Ω.card ≤ 2 * p * ↑(a * b) ∧
+            Fast.Rect.Costs a b Ω.card r p ∧
+              ∀ (B : Fast.Rect.ArrayM a b),
+                (∀ x ∈ Ω, B x = Fast.Rect.vec M x) → Fast.Rect.Recovers S μ (Fast.Rect.estimate r p Ω B y)
+def Fast.RectTrajectory.physicalStep : {a b r : ℕ} →
+  ℕ →
+    ℝ →
+      Finset (Fin a × Fin b) →
+        Fast.Rect.ArrayM a b → Fast.RectCost.Factors a b r → ℕ → Fast.Gaussian.Draw b r → Fast.RectCost.Factors a b r :=
+fun {a b r} c p Ω B z k g =>
+  have t := Fast.Windows.step (Fast.RectCost.initialPhysical p Ω B) k;
+  Fast.RectCore.step c t (t⁻¹ • Fast.RectCost.input Ω p B z) (Fast.Gaussian.block g) z.W
+def Fast.RectRuntime.advance : {a b r : ℕ} →
+  ℝ →
+    Finset (Fast.Rect.Phys a b) →
+      Fast.Rect.ArrayM a b → Fast.RectRuntime.Buffer a b r → Fast.Gaussian.Draw b r → Fast.RectRuntime.Buffer a b r :=
+fun {a b r} p Ω B w g =>
+  have z := w.scale * (1 / 2);
+  have T := z⁻¹ • Fast.RectCost.input Ω p B w.value;
+  have result := Fast.RectRuntime.next Ω.card (Fast.Runtime.rounds (max a b)) z T (Fast.Gaussian.block g) w.value.W;
+  { scale := z, value := result.1, cost := w.cost + result.2 }
+def Fast.RectRuntime.run : {a b r : ℕ} →
+  ℝ → Finset (Fast.Rect.Phys a b) → Fast.Rect.ArrayM a b → Fast.Gaussian.Seed b r → ℕ → Fast.RectRuntime.Buffer a b r :=
+fun {a b r} p Ω B y x =>
+  Nat.brecOn x fun x f =>
+    (match (motive := (x : ℕ) → Nat.below x → Fast.RectRuntime.Buffer a b r) x with
+      | 0 => fun x =>
+        { scale := Fast.RectCost.initialPhysical p Ω B, value := Fast.RectTrajectory.start a b r, cost := 0 }
+      | k.succ => fun x => Fast.RectRuntime.advance p Ω B x.1 (Fast.RectTrajectory.rounded (max a b) y k))
+      f
+def Fast.RectRuntime.execute : {a b r : ℕ} →
+  ℝ →
+    Finset (Fast.Rect.Phys a b) →
+      Fast.Rect.ArrayM a b → Fast.Gaussian.Seed b r → ℝ → Fast.RectRuntime.Output a b r × ℕ :=
+fun {a b r} p Ω B y ε =>
+  if p = 1 then (Sum.inl (Fast.Rect.observed Ω B), 4 * Ω.card)
+  else
+    have t := Fast.Recovery.iterations r ε;
+    have w := Fast.RectRuntime.run p Ω B y t;
+    (Sum.inr w.value, Fast.Runtime.setup Ω.card (Fast.Runtime.rounds (max a b)) t + w.cost)
+def Fast.Rect.compute : {a b : ℕ} →
+  (r : ℕ) →
+    ℝ → Finset (Fast.Rect.Phys a b) → Fast.Rect.ArrayM a b → Fast.Gaussian.Seed b r → ℕ → Fast.Rect.ArrayM a b :=
+fun {a b} r p Ω B y k =>
+  if p = 1 then Fast.Rect.observed Ω B else Fast.RectTrajectory.readout (Fast.RectRuntime.run p Ω B y k).value
+def Fast.Rect.Physical : {a b r : ℕ} →
+  {M : MatrixCompletion.Mat a b} → MatrixCompletion.CompactSVD M r → ℝ → ℝ → Prop :=
+fun {a b r} {M} S μ p =>
+  ∃ E,
+    Fast.Rect.Large a b r p E ∧
+      ∀ (Ω : Finset (Fast.Rect.Phys a b)),
+        ∀ y ∈ E Ω,
+          ↑Ω.card ≤ 2 * p * ↑(a * b) ∧
+            ∀ (B : Fast.Rect.ArrayM a b),
+              (∀ x ∈ Ω, B x = Fast.Rect.vec M x) →
+                Fast.Rect.Recovers S μ (Fast.Rect.compute r p Ω B y) ∧
+                  ∀ (ε : ℝ),
+                    0 < ε →
+                      ε < 1 →
+                        ‖Fast.RectRuntime.value (Fast.RectRuntime.execute p Ω B y ε).1 - Fast.Rect.vec M‖ ≤
+                            ε * ‖Fast.Rect.vec M‖ ∧
+                          ↑(Fast.RectRuntime.execute p Ω B y ε).2 ≤
+                              24002400 * (↑Ω.card * ↑r + ↑(max a b) * ↑r ^ 2) * Real.log (2 * ↑(max a b)) *
+                                Real.log (2 * ↑r / ε) ∧
+                            Fast.Rect.storage a b Ω.card r p ≤ 512 * (Ω.card + max a b * r)
+inductive Fast.LowerBound.Design : ℕ → ℕ → Type
+number of parameters: 2
+constructors:
+Fast.LowerBound.Design.bernoulli : {n m : ℕ} → (p : ℝ) → 0 ≤ p → p ≤ 1 → Fast.LowerBound.Design n m
+Fast.LowerBound.Design.fixed : {n m : ℕ} → (k : ℕ) → k ≤ n * m → Fast.LowerBound.Design n m
+def Fast.LowerBound.Design.spend : {n m : ℕ} → Fast.LowerBound.Design n m → ℝ :=
+fun {n m} x =>
+  match x with
+  | Fast.LowerBound.Design.bernoulli p hp hp' => p * (↑n * ↑m)
+  | Fast.LowerBound.Design.fixed k hk => ↑k
+def Fast.LowerBound.budget : ℕ → ℕ → ℕ → ℝ → ℝ :=
+fun n m r μ => 1 / 128 * min (↑n * ↑m) (μ * ↑r * ↑(max n m) * Real.log (2 * ↑(max n m)))
+def Fast.LowerBound.bound : ℕ → ℝ :=
+fun N => 48 / (2 * ↑N) ^ (7 / 8)
+def Fast.LowerBound.Target : {n m : ℕ} → ℕ → ℝ → MatrixCompletion.Mat n m → Prop :=
+fun {n m} r μ X => Matrix.rank X = r ∧ ∃ S, MatrixCompletion.Incoherent S μ ∧ ∀ (i : Fin r), S.σ i = 1
+def Fast.LowerBound.minimax : {n m : ℕ} → Fast.LowerBound.Design n m → ℕ → ℝ → ℝ :=
+fun {n m} d r μ => ⨆ A, ⨅ X, d.law.avg (Fast.LowerBound.success A ↑X)
+def Fast.RectMinimax.rate : {a b : ℕ} → Fast.LowerBound.Design a b → ℝ :=
+fun {a b} x =>
+  match x with
+  | Fast.LowerBound.Design.bernoulli p hp hp' => p
+  | Fast.LowerBound.Design.fixed k hk => ↑k / ↑(a * b)
+def Fast.RectMinimax.Enough : {a b : ℕ} → Fast.LowerBound.Design a b → ℕ → ℝ → ℝ → Prop :=
+fun {a b} d r μ D => min (↑(a * b)) (D * μ * ↑(max a b) * ↑r * Real.log (2 * ↑(max a b))) ≤ d.spend
+Fast.RectLaw.project.{u_1, u_2} {I : Type u_1} {J : Type u_2} [Fintype J] {n₂ N r : ℕ} (e : I ↪ J) (f : Fin n₂ ↪ Fin N)
+  {E : Finset J → Set (Fast.Gaussian.Seed N r)} (hm : ∀ (Θ : Finset J), MeasurableSet (E Θ)) (extra : Finset J → Prop)
+  (safe : Finset I → Prop) :
+  ∃ F,
+    (∀ (Ω : Finset I), MeasurableSet (F Ω)) ∧
+      (∀ (Θ : Finset J),
+          extra Θ →
+            safe (Fast.RectLaw.mask e Θ) →
+              (Fast.Gaussian.sequenceLaw N r).real (E Θ) ≤
+                (Fast.Gaussian.sequenceLaw n₂ r).real (F (Fast.RectLaw.mask e Θ))) ∧
+        ∀ (Ω : Finset I),
+          ∀ y ∈ F Ω, safe Ω ∧ ∃ Θ, ∃ z ∈ E Θ, extra Θ ∧ Fast.RectLaw.mask e Θ = Ω ∧ Fast.RectLaw.seed f z = y
+Fast.RectLaw.both_laws.{u_1} {I : Type u_1} [Fintype I] {n₂ N r : ℕ} {p : ℝ} (e : I ↪ Fast.Recovery.Entry N)
+  (hn : 2 ≤ N) (hr : r ≤ N) (hp : 0 ≤ p) (hp' : p ≤ 1) {F : Finset I → Set (Fast.Gaussian.Seed n₂ r)}
+  (hm : ∀ (Ω : Finset I), MeasurableSet (F Ω))
+  (hf :
+    (Fast.MaskAverage.bernoulli p fun Ω => (Fast.Gaussian.sequenceLaw n₂ r).real (F Ω)ᶜ) ≤
+      (5 + 8 * ↑r) * (1 / ↑N ^ 20)) :
+  (1 - 1 / ↑N ^ 10 ≤ Fast.MaskAverage.bernoulli p fun Ω => (Fast.Gaussian.sequenceLaw n₂ r).real (F Ω)) ∧
+    ∀ m ≤ Fintype.card I,
+      p * ↑(Fintype.card I) = ↑m →
+        1 - 1 / ↑N ^ 10 ≤ Fast.MaskAverage.fixed m fun Ω => (Fast.Gaussian.sequenceLaw n₂ r).real (F Ω)
+Fast.RectLaw.transfer.{u_1} {I : Type u_1} [Fintype I] {n₂ N r : ℕ} {p : ℝ} [NeZero N] {M : MatrixCompletion.Mat N N}
+  {S : MatrixCompletion.CompactSVD M r} {C μ η δ θ : ℝ} {H : Type} (e : I ↪ Fast.Recovery.Entry N) (f : Fin n₂ ↪ Fin N)
+  (a : Fast.Quantized.Program N r H) (U : Fast.Sums.Universal C) (h : Fast.Constants.Setup N r μ p C η δ θ)
+  (inc : MatrixCompletion.Incoherent S μ) (mean : 60 * Real.log ↑N ≤ p * ↑(Fintype.card I))
+  (extra : Finset (Fast.Recovery.Entry N) → Prop)
+  (he : (Fast.MaskAverage.probability p fun Θ => ¬extra Θ) ≤ 1 / ↑N ^ 20) :
+  ∃ E,
+    (∀ (Ω : Finset I), MeasurableSet (E Ω)) ∧
+      (1 - 1 / ↑N ^ 10 ≤ Fast.MaskAverage.bernoulli p fun Ω => (Fast.Gaussian.sequenceLaw n₂ r).real (E Ω)) ∧
+        (∀ m ≤ Fintype.card I,
+            p * ↑(Fintype.card I) = ↑m →
+              1 - 1 / ↑N ^ 10 ≤ Fast.MaskAverage.fixed m fun Ω => (Fast.Gaussian.sequenceLaw n₂ r).real (E Ω)) ∧
+          ∀ (Ω : Finset I),
+            ∀ y ∈ E Ω,
+              ↑Ω.card ≤ 2 * p * ↑(Fintype.card I) ∧
+                ∃ Θ,
+                  ∃ z ∈ Fast.SingleMask.good a S μ p η δ Θ,
+                    extra Θ ∧ Fast.RectLaw.mask e Θ = Ω ∧ Fast.RectLaw.seed f z = y
+Fast.Rect.witness {n r b : ℕ} [NeZero n] {M : MatrixCompletion.Mat n n} {S : MatrixCompletion.CompactSVD M r}
+  {C μ p η δ θ : ℝ} {I : Type} [Fintype I] (e : I ↪ Fast.Recovery.Entry n) (f : Fin b ↪ Fin n)
+  (U : Fast.Sums.Universal C) (h : Fast.Constants.Setup n r μ p C η δ θ) (inc : MatrixCompletion.Incoherent S μ)
+  (hc : n ≤ Fintype.card I) :
+  ∃ E,
+    (∀ (Ω : Finset I), MeasurableSet (E Ω)) ∧
+      (1 - 1 / ↑n ^ 10 ≤ Fast.MaskAverage.bernoulli p fun Ω => (Fast.Gaussian.sequenceLaw b r).real (E Ω)) ∧
+        (∀ m ≤ Fintype.card I,
+            p * ↑(Fintype.card I) = ↑m →
+              1 - 1 / ↑n ^ 10 ≤ Fast.MaskAverage.fixed m fun Ω => (Fast.Gaussian.sequenceLaw b r).real (E Ω)) ∧
+          ∀ (Ω : Finset I),
+            ∀ y ∈ E Ω,
+              ↑Ω.card ≤ 2 * p * ↑(Fintype.card I) ∧
+                ∃ Θ z,
+                  Fast.RectLaw.mask e Θ = Ω ∧
+                    Fast.RectLaw.seed f z = y ∧
+                      Fast.Gaussian.Recovers (Fast.Isometry.vector M) μ r (Fast.Rect.squarePath h M Θ z) ∧
+                        Fast.SharpDet.Result S (Fast.Rect.squarePath h M Θ z)
+Fast.Rect.at_rate {a b r : ℕ} [NeZero (max a b)] {M : MatrixCompletion.Mat a b} {S : MatrixCompletion.CompactSVD M r}
+  {μ p C : ℝ} (U : Fast.Sums.Universal C) (hn : 2 ≤ max a b) (hr : 1 ≤ r) (hμ : 1 ≤ μ)
+  (inc : MatrixCompletion.Incoherent S μ) (hp : p ≤ 1)
+  (hs : min 1 (Fast.Constants.sample C * μ * ↑r * Real.log (2 * ↑(max a b)) / ↑(min a b)) ≤ p) : Fast.Rect.Success S μ p
+Fast.Rect.optimal :
+  ∃ D,
+    2 ≤ D ∧
+      ∀ (a b r : ℕ) [inst : NeZero (max a b)] (M : MatrixCompletion.Mat a b) (S : MatrixCompletion.CompactSVD M r)
+        (μ : ℝ),
+        2 ≤ max a b →
+          1 ≤ r →
+            1 ≤ μ →
+              MatrixCompletion.Incoherent S μ →
+                (∀ m ≤ a * b,
+                    min (a * b) ⌈D * μ * ↑(max a b) * ↑r * Real.log (2 * ↑(max a b))⌉₊ ≤ m →
+                      Fast.Rect.Success S μ (Fast.Rect.fraction a b m)) ∧
+                  ∀ p ≤ 1, min 1 (D * μ * ↑r * Real.log (2 * ↑(max a b)) / ↑(min a b)) ≤ p → Fast.Rect.Success S μ p
+Fast.Rect.uniform :
+  ∃ D,
+    2 ≤ D ∧
+      ∀ (a b r : ℕ) [inst : NeZero (max a b)] (M : MatrixCompletion.Mat a b) (S : MatrixCompletion.CompactSVD M r)
+        (μ : ℝ) (m : ℕ),
+        2 ≤ max a b →
+          1 ≤ r →
+            1 ≤ μ →
+              MatrixCompletion.Incoherent S μ →
+                m ≤ a * b →
+                  min (a * b) ⌈D * μ * ↑(max a b) * ↑r * Real.log (2 * ↑(max a b))⌉₊ ≤ m →
+                    ∃ E,
+                      (∀ (Ω : Finset (Fast.Rect.Phys a b)), MeasurableSet (E Ω)) ∧
+                        (1 - 1 / ↑(max a b) ^ 10 ≤
+                            Fast.MaskAverage.fixed m fun Ω => (Fast.Gaussian.sequenceLaw b r).real (E Ω)) ∧
+                          ∀ (Ω : Finset (Fast.Rect.Phys a b)),
+                            Ω.card = m →
+                              ∀ y ∈ E Ω,
+                                have X :=
+                                  Fast.Rect.estimate r (Fast.Rect.fraction a b m) Ω
+                                    (Fast.Rect.observed Ω (Fast.Rect.vec M)) y;
+                                Fast.Rect.Recovers S μ X ∧ Fast.Rect.Costs a b m r (Fast.Rect.fraction a b m)
+Fast.RectRuntime.bernoulli_work {a b m r : ℕ} {D μ ε p : ℝ} (hn : 2 ≤ max a b) (hr : 1 ≤ r) (ha : r ≤ a) (hb : r ≤ b)
+  (hD : 2 ≤ D) (hμ : 1 ≤ μ) (hp : p ≤ min 1 (D * μ * ↑r * Real.log (2 * ↑(max a b)) / ↑(min a b)))
+  (hm : ↑m ≤ 2 * p * ↑(a * b)) (he : 0 < ε) (he' : ε < 1) :
+  ↑(Fast.Rect.charge a b m r p ε) ≤
+    72007200 * D * μ * ↑(max a b) * ↑r ^ 2 * Real.log (2 * ↑(max a b)) ^ 2 * Real.log (2 * ↑r / ε)
+Fast.RectRuntime.uniform_work {a b m r : ℕ} {D μ ε p : ℝ} (hn : 2 ≤ max a b) (hr : 1 ≤ r) (ha : r ≤ a) (hb : r ≤ b)
+  (hD : 2 ≤ D) (hμ : 1 ≤ μ) (hm : m ≤ min (a * b) ⌈D * μ * ↑(max a b) * ↑r * Real.log (2 * ↑(max a b))⌉₊) (he : 0 < ε)
+  (he' : ε < 1) :
+  ↑(Fast.Rect.charge a b m r p ε) ≤
+    72007200 * D * μ * ↑(max a b) * ↑r ^ 2 * Real.log (2 * ↑(max a b)) ^ 2 * Real.log (2 * ↑r / ε)
+Fast.RectRuntime.trace_spec {a b r : ℕ} (p : ℝ) (Ω : Finset (Fast.Rect.Phys a b)) (B : Fast.Rect.ArrayM a b)
+  (y : Fast.Gaussian.Seed b r) (k : ℕ) :
+  (Fast.RectRuntime.trace p Ω B y k).1 =
+      Fast.RectTrajectory.physical r (Fast.Runtime.rounds (max a b)) p Ω B (Fast.RectTrajectory.rounded (max a b) y)
+        (k + 1) ∧
+    (Fast.RectRuntime.trace p Ω B y k).2 ≤ Fast.RectRuntime.stage a b Ω.card r (Fast.Runtime.rounds (max a b))
+Fast.RectRuntime.billed_threshold {a b r : ℕ} (p : ℝ) (Ω : Finset (Fast.Rect.Phys a b)) (B : Fast.Rect.ArrayM a b)
+  (y : Fast.Gaussian.Seed b r) (hc : Fast.Rect.Costs a b Ω.card r p) {D μ ε : ℝ} (hn : 2 ≤ max a b) (hr : 1 ≤ r)
+  (hD : 2 ≤ D) (hμ : 1 ≤ μ) (hm : ↑Ω.card ≤ 2 * D * μ * ↑(max a b) * ↑r * Real.log (2 * ↑(max a b))) (he : 0 < ε)
+  (he' : ε < 1) :
+  ↑(Fast.RectRuntime.billed p Ω B y ε) ≤
+    72007200 * D * μ * ↑(max a b) * ↑r ^ 2 * Real.log (2 * ↑(max a b)) ^ 2 * Real.log (2 * ↑r / ε)
+Fast.RectRuntime.run_spec {a b r : ℕ} (p : ℝ) (Ω : Finset (Fast.Rect.Phys a b)) (B : Fast.Rect.ArrayM a b)
+  (y : Fast.Gaussian.Seed b r) (k : ℕ) :
+  Fast.RectRuntime.run p Ω B y k =
+    { scale := Fast.RectCost.initialPhysical p Ω B * (1 / 2) ^ k,
+      value :=
+        Fast.RectTrajectory.physical r (Fast.Runtime.rounds (max a b)) p Ω B (Fast.RectTrajectory.rounded (max a b) y)
+          k,
+      cost := ∑ j ∈ Finset.range k, (Fast.RectRuntime.trace p Ω B y j).2 }
+Fast.RectRuntime.execute_value {a b r : ℕ} (p : ℝ) (Ω : Finset (Fast.Rect.Phys a b)) (B : Fast.Rect.ArrayM a b)
+  (y : Fast.Gaussian.Seed b r) [NeZero (max a b)] (h : p = 1 ∨ Fast.Optimal.Ready (max a b) r) (ε : ℝ) :
+  Fast.RectRuntime.value (Fast.RectRuntime.execute p Ω B y ε).1 =
+    Fast.Rect.estimate r p Ω B y (Fast.Recovery.iterations r ε)
+Fast.RectRuntime.execute_spec {a b r : ℕ} (p : ℝ) (Ω : Finset (Fast.Rect.Phys a b)) (B : Fast.Rect.ArrayM a b)
+  (y : Fast.Gaussian.Seed b r) [NeZero (max a b)] {M : MatrixCompletion.Mat a b} {S : MatrixCompletion.CompactSVD M r}
+  {μ ε : ℝ} (hrun : p = 1 ∨ Fast.Optimal.Ready (max a b) r) (hc : Fast.Rect.Costs a b Ω.card r p)
+  (h : Fast.Rect.Recovers S μ (Fast.Rect.estimate r p Ω B y)) (he : 0 < ε) (he' : ε < 1) :
+  ‖Fast.RectRuntime.value (Fast.RectRuntime.execute p Ω B y ε).1 - Fast.Rect.vec M‖ ≤ ε * ‖Fast.Rect.vec M‖ ∧
+    ↑(Fast.RectRuntime.execute p Ω B y ε).2 ≤
+        24002400 * (↑Ω.card * ↑r + ↑(max a b) * ↑r ^ 2) * Real.log (2 * ↑(max a b)) * Real.log (2 * ↑r / ε) ∧
+      Fast.Rect.storage a b Ω.card r p ≤ 512 * (Ω.card + max a b * r)
+Fast.Rect.compute_eq {a b r : ℕ} {p : ℝ} [NeZero (max a b)] (hrun : p = 1 ∨ Fast.Optimal.Ready (max a b) r)
+  (Ω : Finset (Fast.Rect.Phys a b)) (B : Fast.Rect.ArrayM a b) (y : Fast.Gaussian.Seed b r) :
+  Fast.Rect.compute r p Ω B y = Fast.Rect.estimate r p Ω B y
+Fast.Rect.physical_optimal :
+  ∃ D,
+    2 ≤ D ∧
+      ∀ (a b r : ℕ) (M : MatrixCompletion.Mat a b) (S : MatrixCompletion.CompactSVD M r) (μ : ℝ),
+        2 ≤ max a b →
+          1 ≤ r →
+            1 ≤ μ →
+              MatrixCompletion.Incoherent S μ →
+                (∀ m ≤ a * b,
+                    min (a * b) ⌈D * μ * ↑(max a b) * ↑r * Real.log (2 * ↑(max a b))⌉₊ ≤ m →
+                      Fast.Rect.Physical S μ (Fast.Rect.fraction a b m)) ∧
+                  ∀ p ≤ 1, min 1 (D * μ * ↑r * Real.log (2 * ↑(max a b)) / ↑(min a b)) ≤ p → Fast.Rect.Physical S μ p
+Fast.Rect.square :
+  ∃ D,
+    2 ≤ D ∧
+      ∀ (n r : ℕ) (M : MatrixCompletion.Mat n n) (S : MatrixCompletion.CompactSVD M r) (μ : ℝ),
+        2 ≤ n →
+          1 ≤ r →
+            1 ≤ μ →
+              MatrixCompletion.Incoherent S μ →
+                (∀ m ≤ n * n,
+                    min (n * n) ⌈D * μ * ↑n * ↑r * Real.log (2 * ↑n)⌉₊ ≤ m →
+                      Fast.Rect.Physical S μ (Fast.Rect.fraction n n m)) ∧
+                  ∀ p ≤ 1, min 1 (D * μ * ↑r * Real.log (2 * ↑n) / ↑n) ≤ p → Fast.Rect.Physical S μ p
+MatrixCompletion.Minimax.SignedFamily.injective {n m r : ℕ} {μ : ℝ}
+  (F : MatrixCompletion.Minimax.SignedFamily n m r μ) : Function.Injective F.target
+MatrixCompletion.Minimax.SignedFamily.indistinguishable {n m r : ℕ} {μ : ℝ}
+  (F : MatrixCompletion.Minimax.SignedFamily n m r μ) (Ω : MatrixCompletion.Sample n m) (ω τ : Fin F.k → Bool)
+  (h : ∀ (i : Fin F.k), ¬Disjoint Ω (F.cells i) → ω i = τ i) :
+  MatrixCompletion.sampleProj Ω (F.target ω) = MatrixCompletion.sampleProj Ω (F.target τ)
+MatrixCompletion.Minimax.signed_rectangular_family {n m r : ℕ} {μ : ℝ} (hr : 0 < r) (hrn : r ≤ n) (hrm : r ≤ m)
+  (hμ : 1 ≤ μ) : Nonempty (MatrixCompletion.Minimax.SignedFamily n m r μ)
+MatrixCompletion.Minimax.rectangular_family {n m r : ℕ} {μ : ℝ} (hr : 0 < r) (hrn : r ≤ n) (hrm : r ≤ m) (hμ : 1 ≤ μ) :
+  Nonempty (MatrixCompletion.Minimax.HiddenFamily n m r μ)
+Fast.LowerBound.Law.negative_uniform.{u_1} {I : Type u_1} [Fintype I] {m : ℕ} [DecidableEq I]
+  (hm : m ≤ Fintype.card I) : (Fast.LowerBound.Law.uniform I hm).Negative
+Fast.LowerBound.Law.variance.{u_1} {I : Type u_1} [Fintype I] [DecidableEq I] {k : ℕ} {P : Fast.LowerBound.Law I}
+  (hP : P.Negative) {B : Fin k → Finset I} (hd : ∀ (i j : Fin k), i ≠ j → Disjoint (B i) (B j)) :
+  (P.avg fun Ω => (↑(Fast.LowerBound.unseen B Ω) - P.mean B) ^ 2) ≤ P.mean B
+Fast.LowerBound.measurable_limit {n m : ℕ} : Measurable Fast.LowerBound.limit
+Fast.LowerBound.lower_bound {n m r : ℕ} {μ : ℝ} (d : Fast.LowerBound.Design n m) (hn : 16 ≤ max n m) (hr : 1 ≤ r)
+  (hrn : r ≤ n) (hrm : r ≤ m) (hμ : 1 ≤ μ) (hb : d.spend ≤ Fast.LowerBound.budget n m r μ)
+  (A : Fast.LowerBound.Decoder n m) :
+  ∃ X, Fast.LowerBound.Target r μ X ∧ d.law.avg (Fast.LowerBound.success A X) ≤ Fast.LowerBound.bound (max n m)
+Fast.LowerBound.bernoulli_lower {n m r : ℕ} {μ p : ℝ} (hn : 16 ≤ max n m) (hr : 1 ≤ r) (hrn : r ≤ n) (hrm : r ≤ m)
+  (hμ : 1 ≤ μ) (hp : 0 ≤ p) (hp' : p ≤ 1) (hb : p * (↑n * ↑m) ≤ Fast.LowerBound.budget n m r μ)
+  (A : Fast.LowerBound.Decoder n m) :
+  ∃ X,
+    Fast.LowerBound.Target r μ X ∧
+      Fast.MaskAverage.bernoulli p (Fast.LowerBound.success A X) ≤ Fast.LowerBound.bound (max n m)
+Fast.LowerBound.uniform_lower {n m r k : ℕ} {μ : ℝ} (hn : 16 ≤ max n m) (hr : 1 ≤ r) (hrn : r ≤ n) (hrm : r ≤ m)
+  (hμ : 1 ≤ μ) (hk : k ≤ n * m) (hb : ↑k ≤ Fast.LowerBound.budget n m r μ) (A : Fast.LowerBound.Decoder n m) :
+  ∃ X,
+    Fast.LowerBound.Target r μ X ∧
+      Fast.MaskAverage.fixed k (Fast.LowerBound.success A X) ≤ Fast.LowerBound.bound (max n m)
+Fast.LowerBound.convergence_lower {n m r : ℕ} {μ : ℝ} (d : Fast.LowerBound.Design n m) (hn : 16 ≤ max n m) (hr : 1 ≤ r)
+  (hrn : r ≤ n) (hrm : r ≤ m) (hμ : 1 ≤ μ) (hb : d.spend ≤ Fast.LowerBound.budget n m r μ)
+  (A : Fast.LowerBound.Procedure n m) :
+  ∃ X, Fast.LowerBound.Target r μ X ∧ d.law.avg (Fast.LowerBound.pathSuccess A X) ≤ Fast.LowerBound.bound (max n m)
+Fast.LowerBound.minimax_bound {n m r : ℕ} {μ : ℝ} (d : Fast.LowerBound.Design n m) (hn : 16 ≤ max n m) (hr : 1 ≤ r)
+  (hrn : r ≤ n) (hrm : r ≤ m) (hμ : 1 ≤ μ) (hb : d.spend ≤ Fast.LowerBound.budget n m r μ) :
+  Fast.LowerBound.minimax d r μ ≤ Fast.LowerBound.bound (max n m)
+Fast.LowerBound.minimax_tendsto.{u_1} {J : Type u_1} {l : Filter J} {n m r : J → ℕ} {μ : J → ℝ}
+  (d : (i : J) → Fast.LowerBound.Design (n i) (m i)) (hN : Filter.Tendsto (fun i => max (n i) (m i)) l Filter.atTop)
+  (hs :
+    ∀ᶠ (i : J) in l,
+      1 ≤ r i ∧ r i ≤ n i ∧ r i ≤ m i ∧ 1 ≤ μ i ∧ (d i).spend ≤ Fast.LowerBound.budget (n i) (m i) (r i) (μ i)) :
+  Filter.Tendsto (fun i => Fast.LowerBound.minimax (d i) (r i) (μ i)) l (nhds 0)
+Fast.RectMinimax.decoder_success {a b r : ℕ} {M : MatrixCompletion.Mat a b} {S : MatrixCompletion.CompactSVD M r}
+  {μ : ℝ} [NeZero (max a b)] (d : Fast.LowerBound.Design a b) (h : Fast.Rect.Success S μ (Fast.RectMinimax.rate d)) :
+  1 - 1 / ↑(max a b) ^ 10 ≤ d.law.avg (Fast.LowerBound.success (Fast.RectMinimax.decoder r (Fast.RectMinimax.rate d)) M)
+Fast.RectMinimax.upper {a b r : ℕ} {μ : ℝ} [NeZero (max a b)] (d : Fast.LowerBound.Design a b) (hr : 1 ≤ r)
+  (hra : r ≤ a) (hrb : r ≤ b) (hμ : 1 ≤ μ)
+  (h :
+    ∀ (M : MatrixCompletion.Mat a b) (S : MatrixCompletion.CompactSVD M r),
+      MatrixCompletion.Incoherent S μ → Fast.Rect.Success S μ (Fast.RectMinimax.rate d)) :
+  1 - 1 / ↑(max a b) ^ 10 ≤ Fast.LowerBound.minimax d r μ
+Fast.RectMinimax.enough_iff {a b r : ℕ} {D μ : ℝ} (d : Fast.LowerBound.Design a b) (ha : 1 ≤ a) (hb : 1 ≤ b) :
+  Fast.RectMinimax.Enough d r μ D ↔
+    min 1 (D * μ * ↑r * Real.log (2 * ↑(max a b)) / ↑(min a b)) ≤ Fast.RectMinimax.rate d
+Fast.RectMinimax.minimax_order :
+  ∃ D,
+    2 ≤ D ∧
+      ∀ (a b r : ℕ) (μ : ℝ) (d : Fast.LowerBound.Design a b),
+        16 ≤ max a b →
+          1 ≤ r →
+            r ≤ a →
+              r ≤ b →
+                1 ≤ μ →
+                  (d.spend ≤ Fast.LowerBound.budget a b r μ →
+                      Fast.LowerBound.minimax d r μ ≤ Fast.LowerBound.bound (max a b)) ∧
+                    (Fast.RectMinimax.Enough d r μ D →
+                      (∀ (M : MatrixCompletion.Mat a b) (S : MatrixCompletion.CompactSVD M r),
+                          MatrixCompletion.Incoherent S μ → Fast.Rect.Physical S μ (Fast.RectMinimax.rate d)) ∧
+                        1 - 1 / ↑(max a b) ^ 10 ≤ Fast.LowerBound.minimax d r μ)
+def Fast.RectMinimax.Admissible : {a b : ℕ} → ℕ → ℝ → MatrixCompletion.Mat a b → Prop :=
+fun {a b} r μ X => ∃ S, MatrixCompletion.Incoherent S μ
+def Fast.RectMinimax.optimalSuccess : {a b : ℕ} → Fast.LowerBound.Design a b → (MatrixCompletion.Mat a b → Prop) → ℝ :=
+fun {a b} d P => ⨆ A, ⨅ X, d.law.avg (Fast.LowerBound.success A ↑X)
+Fast.Rect.Control.scores {a n q r : ℕ} {μ : ℝ} {P : Submodule ℝ (Fast.Recovery.Row a)} {A : MatrixCompletion.Mat a r}
+  (hc : Fast.Rect.Control n μ A P) (hμ : 0 ≤ μ) {L : MatrixCompletion.Mat a q} (ho : Matrix.transpose L * L = 1)
+  (hm : ∀ (z : Fast.Recovery.Row q), (Fast.Isometry.frame L) z ∈ P) (i : Fin a) :
+  ∑ j, L i j ^ 2 ≤ 4 * max (1 / ↑n) (∑ j, A i j ^ 2) ∧ ∑ j, L i j ^ 2 ≤ 4 * μ * ↑r / ↑a
+Fast.Rect.Recovers.scores {a b q r k : ℕ} {μ : ℝ} {M : MatrixCompletion.Mat a b} {S : MatrixCompletion.CompactSVD M r}
+  {X : ℕ → Fast.Rect.ArrayM a b} (h : Fast.Rect.Recovers S μ X) (hμ : 0 ≤ μ) (hk : 0 < k) {Y : MatrixCompletion.Mat a b}
+  (he : Fast.Rect.vec Y = X k) (T : MatrixCompletion.CompactSVD Y q) :
+  (∀ (i : Fin a), ∑ j, T.U i j ^ 2 ≤ 4 * max (1 / ↑(max a b)) (∑ j, S.U i j ^ 2) ∧ ∑ j, T.U i j ^ 2 ≤ 4 * μ * ↑r / ↑a) ∧
+    ∀ (i : Fin b), ∑ j, T.V i j ^ 2 ≤ 4 * max (1 / ↑(max a b)) (∑ j, S.V i j ^ 2) ∧ ∑ j, T.V i j ^ 2 ≤ 4 * μ * ↑r / ↑b
+Fast.RectMinimax.class_order :
+  ∃ D,
+    2 ≤ D ∧
+      ∀ (a b r : ℕ) (μ : ℝ) (d : Fast.LowerBound.Design a b) (P : MatrixCompletion.Mat a b → Prop),
+        16 ≤ max a b →
+          1 ≤ r →
+            r ≤ a →
+              r ≤ b →
+                1 ≤ μ →
+                  (∀ (X : MatrixCompletion.Mat a b), Fast.LowerBound.Target r μ X → P X) →
+                    (∀ (X : MatrixCompletion.Mat a b), P X → Fast.RectMinimax.Admissible r μ X) →
+                      (d.spend ≤ Fast.LowerBound.budget a b r μ →
+                          Fast.RectMinimax.optimalSuccess d P ≤ Fast.LowerBound.bound (max a b)) ∧
+                        (Fast.RectMinimax.Enough d r μ D →
+                          1 - 1 / ↑(max a b) ^ 10 ≤ Fast.RectMinimax.optimalSuccess d P)
+Fast.RectMinimax.full_class :
+  ∃ D,
+    2 ≤ D ∧
+      ∀ (a b r : ℕ) (μ : ℝ) (d : Fast.LowerBound.Design a b),
+        16 ≤ max a b →
+          1 ≤ r →
+            r ≤ a →
+              r ≤ b →
+                1 ≤ μ →
+                  (d.spend ≤ Fast.LowerBound.budget a b r μ →
+                      Fast.RectMinimax.optimalSuccess d (Fast.RectMinimax.Admissible r μ) ≤
+                        Fast.LowerBound.bound (max a b)) ∧
+                    (Fast.RectMinimax.Enough d r μ D →
+                      1 - 1 / ↑(max a b) ^ 10 ≤ Fast.RectMinimax.optimalSuccess d (Fast.RectMinimax.Admissible r μ))

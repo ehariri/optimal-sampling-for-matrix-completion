@@ -1,0 +1,107 @@
+Build completed successfully (7473 jobs).
+Build completed successfully (7581 jobs).
+Checking Corollary3/Rates.lean
+Checking Corollary3/Uniform.lean
+Checking Corollary3/Attainment.lean
+Checking Corollary3/Laws.lean
+Checking Corollary3.lean
+def MatrixCompletion.Nonadaptive.corollary3Rate : MatrixCompletion.Nonadaptive.Model → ℕ → ℕ → ℕ → ℝ → ℝ :=
+fun d n m r μ =>
+  match d with
+  | MatrixCompletion.Nonadaptive.Model.bernoulli => min (↑n * ↑m) (μ * ↑r * ↑n * Real.log ↑n)
+  | MatrixCompletion.Nonadaptive.Model.successive => min (↑n * ↑m) (μ * ↑r * ↑n * Real.log ↑n)
+  | MatrixCompletion.Nonadaptive.Model.joint => min (↑n * ↑m) (μ * ↑r * ↑n * Real.log ↑r)
+  | MatrixCompletion.Nonadaptive.Model.fixed => min (↑n * ↑m) (μ * ↑r * ↑n * Real.log ↑r)
+  | MatrixCompletion.Nonadaptive.Model.deterministic => ↑n * ↑m
+def Corollary3.Witness : {n m : ℕ} →
+  MatrixCompletion.Nonadaptive.Model →
+    ℕ → ℝ → ℕ → MatrixCompletion.Nonadaptive.Weight n m → Fast.LowerBound.Decoder n m → Prop :=
+fun {n m} d r μ k w A =>
+  MatrixCompletion.Nonadaptive.IsLaw w ∧
+    MatrixCompletion.Nonadaptive.Allowed d k w ∧
+      MatrixCompletion.Nonadaptive.cost w = ↑k ∧
+        ∀ (X : MatrixCompletion.Mat n m) (S : MatrixCompletion.CompactSVD X r),
+          MatrixCompletion.Incoherent S μ → MatrixCompletion.Nonadaptive.maskRisk w A X ≤ 1 / 10
+def Corollary3.UniformRecovery : (n m : ℕ) → ℕ → ℝ → ℝ → 0 < n → 0 < m → [NeZero (max n m)] → Prop :=
+fun n m r μ C hn hm [NeZero (max n m)] =>
+  ∃ k p,
+    ∃ (hp : 0 ≤ p) (hp' : p ≤ 1),
+      k ≤ n * m ∧
+        p * (↑n * ↑m) = ↑k ∧
+          ↑k ≤ C * min (↑n * ↑m) (μ * ↑r * ↑n * Real.log ↑n) ∧
+            (∀ (X : MatrixCompletion.Mat n m) (S : MatrixCompletion.CompactSVD X r),
+                MatrixCompletion.Incoherent S μ → Fast.Rect.Physical (Corollary3.toRecovery S) μ p) ∧
+              Corollary3.Witness MatrixCompletion.Nonadaptive.Model.bernoulli r μ k
+                  (Fast.LowerBound.Law.bern (MatrixCompletion.Entry n m) hp hp').w (Fast.RectMinimax.decoder r p) ∧
+                Corollary3.Witness MatrixCompletion.Nonadaptive.Model.successive r μ k
+                    (MatrixCompletion.Nonadaptive.successiveWeight (MatrixCompletion.Nonadaptive.uniformLaw hn hm) k)
+                    (Fast.RectMinimax.decoder r p) ∧
+                  MatrixCompletion.Nonadaptive.BlindFeasible MatrixCompletion.Nonadaptive.Model.bernoulli n m r μ
+                      (1 / 10) ↑k ∧
+                    MatrixCompletion.Nonadaptive.BlindFeasible MatrixCompletion.Nonadaptive.Model.successive n m r μ
+                      (1 / 10) ↑k
+MatrixCompletion.Nonadaptive.corollary3_sampling {n m r : ℕ} {μ : ℝ} (d : MatrixCompletion.Nonadaptive.Model)
+  (hr : 2 ≤ r) (hrm : r ≤ m) (hmn : m ≤ n) (hμ : 1 ≤ μ) :
+  MatrixCompletion.Nonadaptive.corollary3Rate d n m r μ / 2 ^ 20 ≤
+      MatrixCompletion.Nonadaptive.blindBudget d n m r μ (1 / 10) ∧
+    MatrixCompletion.Nonadaptive.blindBudget d n m r μ (1 / 10) ≤
+      2 ^ 53 * MatrixCompletion.Nonadaptive.corollary3Rate d n m r μ
+MatrixCompletion.Nonadaptive.corollary3_uniform {n m k : ℕ} (hn : 0 < n) (hm : 0 < m) (hk : k ≤ n * m)
+  (T : MatrixCompletion.Sample n m) :
+  MatrixCompletion.Nonadaptive.successiveWeight (MatrixCompletion.Nonadaptive.uniformLaw hn hm) k T =
+    if Finset.card T = k then 1 / ↑((n * m).choose k) else 0
+Fast.RectMinimax.attainment :
+  ∃ C,
+    1 ≤ C ∧
+      ∀ (n m r : ℕ) (μ : ℝ),
+        m ≤ n →
+          ∀ (x : 2 ≤ r) (x_1 : r ≤ m),
+            1 ≤ μ →
+              ∃ k p,
+                k ≤ n * m ∧
+                  0 ≤ p ∧
+                    p ≤ 1 ∧
+                      p * (↑n * ↑m) = ↑k ∧
+                        ↑k ≤ C * min (↑n * ↑m) (μ * ↑r * ↑n * Real.log ↑n) ∧
+                          ∀ (M : RecoveryMatrix.Mat n m) (S : RecoveryMatrix.CompactSVD M r),
+                            RecoveryMatrix.Incoherent S μ →
+                              Fast.Rect.Physical S μ p ∧
+                                9 / 10 ≤
+                                    Fast.MaskAverage.bernoulli p
+                                      (Fast.LowerBound.success (Fast.RectMinimax.decoder r p) M) ∧
+                                  9 / 10 ≤
+                                    Fast.MaskAverage.fixed k (Fast.LowerBound.success (Fast.RectMinimax.decoder r p) M)
+Corollary3.risk_eq {n m : ℕ} (w : Fast.LowerBound.Law (MatrixCompletion.Entry n m)) (A : Fast.LowerBound.Decoder n m)
+  (M : MatrixCompletion.Mat n m) :
+  MatrixCompletion.Nonadaptive.maskRisk w.w A M = 1 - w.avg (Fast.LowerBound.success A M)
+Corollary3.uniform_design :
+  ∃ C,
+    1 ≤ C ∧
+      ∀ (n m r : ℕ) (μ : ℝ) (x : m ≤ n) (x_1 : 2 ≤ r) (x_2 : r ≤ m),
+        1 ≤ μ →
+          (∀ (d : MatrixCompletion.Nonadaptive.Model),
+              MatrixCompletion.Nonadaptive.corollary3Rate d n m r μ / 2 ^ 20 ≤
+                  MatrixCompletion.Nonadaptive.blindBudget d n m r μ (1 / 10) ∧
+                MatrixCompletion.Nonadaptive.blindBudget d n m r μ (1 / 10) ≤
+                  2 ^ 53 * MatrixCompletion.Nonadaptive.corollary3Rate d n m r μ) ∧
+            Corollary3.UniformRecovery n m r μ C ⋯ ⋯
+'Corollary3.uniform_design' depends on axioms: [propext, Classical.choice, Quot.sound]
+Corollary3.uniform_design depends on axioms #[propext, Classical.choice, Quot.sound]
+Dependency verified: MatrixCompletion.Nonadaptive.envelope_classification
+Dependency verified: MatrixCompletion.Nonadaptive.corollary3_sampling
+Dependency verified: MatrixCompletion.Nonadaptive.corollary3_uniform
+Dependency verified: Fast.RectMinimax.attainment
+Dependency verified: Fast.RectMinimax.decoder_success
+Dependency verified: Fast.Rect.physical_at_rate
+Dependency verified: Corollary3.risk_eq
+Dependency verified: Corollary3.bernoulli_witness
+Dependency verified: Corollary3.successive_witness
+Dependency verified: Corollary3.Witness.feasible
+Replayed Corollary3.Rates: 28 declarations
+Replayed Corollary3.Uniform: 8 declarations
+Replayed Corollary3.Laws: 12 declarations
+Replayed Corollary3.Attainment: 9 declarations
+Replayed Corollary3: 6 declarations
+Kernel replay passed for Corollary3.uniform_design.
+New proof: 63 declarations in 5 modules, none skipped.
+Including dependencies: 9982 declarations in 359 modules. Skipped 78 dependency runtime helpers.
